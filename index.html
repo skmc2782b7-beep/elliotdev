@@ -135,8 +135,14 @@ header nav { align-items: center; }
 .device.neo .screen img { position: absolute; left: .3979%; top: .6329%; width: 99.2042%; height: 98.7342%; object-fit: fill; }
 /* one light source, top right: a dark, slightly softened copy of the silhouette, offset down-left */
 .device { container-type: inline-size; }
-.device .body { position: relative; filter: drop-shadow(-4cqw 5cqw 1.6cqw rgba(24, 14, 12, .45)); }
-.device.mac .body { filter: drop-shadow(-1.4cqw 1.8cqw .7cqw rgba(24, 14, 12, .36)); }
+/* The shadow is a pre-blurred image of the device's outline (bezels/*-shadow.webp, offset down-left),
+   not a CSS drop-shadow: a filter makes some browsers (Safari especially) paint the whole device,
+   screenshot included, as a low-resolution bitmap. */
+.device .body { position: relative; isolation: isolate; }
+.device .shadow { position: absolute; z-index: -1; display: block; max-width: none; height: auto; pointer-events: none; }
+.device.iphone .shadow { left: -6.755%; top: 1.1%; width: 105.51%; }
+.device.mac .shadow { left: -2.6%; top: .912%; width: 102.4%; }
+.device.neo .shadow { top: .92%; }
 .placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: #9a9a95; font-size: 2.4cqw; font-weight: 600;
   background: repeating-linear-gradient(135deg, #ededea 0 2cqw, #e4e4e0 2cqw 4cqw); }
 /* Mac screen spans 9.3%-76.7% of this box. The phone starts at 63%, so it covers the right ~20% of the screen. */
@@ -146,8 +152,8 @@ header nav { align-items: center; }
 .devices { position: relative; container-type: inline-size; --tx: 0; --ty: 0;
   transform: perspective(1400px) rotateY(calc(var(--tx) * 7deg)) rotateX(calc(var(--ty) * -5deg)); transition: transform .6s var(--out); }
 /* the shadow swings opposite the tilt, as if the light stays put */
-.devices .device .body { filter: drop-shadow(calc(-4cqw - var(--tx) * 2cqw) calc(5cqw - var(--ty) * 2cqw) 1.6cqw rgba(24, 14, 12, .45)); }
-.devices .device.mac .body { filter: drop-shadow(calc(-1.4cqw - var(--tx) * .8cqw) calc(1.8cqw - var(--ty) * .8cqw) .7cqw rgba(24, 14, 12, .36)); }
+.devices .device .shadow { translate: calc(var(--tx) * -2cqw) calc(var(--ty) * -2cqw); }
+.devices .device.mac .shadow { translate: calc(var(--tx) * -.8cqw) calc(var(--ty) * -.8cqw); }
 .devices .mac { width: 79%; }
 .devices .phone-slot { position: absolute; left: 79.08cqw; bottom: 1.022cqw; width: 19.7cqw; }  /* 1.1x true scale, ~10 mm from the Mac */
 
@@ -217,7 +223,7 @@ section { padding: 120px 0 0; }
 .lb-count { position: absolute; bottom: 22px; left: 50%; translate: -50% 0; font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .d-gallery .device.mac { width: min(560px, 80vw); }
 .d-gallery .device.iphone { width: min(204px, 46vw); }
-.d-gallery .device .body, .d-gallery .device.mac .body { filter: none; }
+.d-gallery .device .shadow { display: none; }
 .detail .d-icon { width: 132px; height: 132px; display: block; }
 .meta { margin: 26px 0 0; font-size: 15px; }
 .meta div { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
@@ -474,6 +480,7 @@ function MacBook({ src, alt, neo }) {
   const frame = neo ? `bezels/macbook-neo-${neo}.webp` : "bezels/macbook-pro.webp";
   return html`
     <div class=${"device mac" + (neo ? " neo" : "")}><div class="body">
+      <img class="shadow" src=${asset(neo ? "bezels/neo-shadow.webp" : "bezels/mac-shadow.webp")} alt="" />
       <div class="screen">${src ? html`<img src=${asset(src)} alt=${alt} />` : html`<div class="placeholder" role="img" aria-label="Mac screenshot placeholder">Mac screenshot</div>`}</div>
       <img class="frame" src=${asset(frame)} alt="" />
     </div></div>`;
@@ -484,6 +491,7 @@ function MacBook({ src, alt, neo }) {
 function IPhone({ src, alt }) {
   return html`
     <div class="device iphone"><div class="body">
+      <img class="shadow" src=${asset("bezels/iphone-shadow.webp")} alt="" />
       <div class="screen"><img src=${asset(src)} alt=${alt} /></div>
       <img class="frame" src=${asset("bezels/iphone-burgundy-portrait.webp")} alt="" />
     </div></div>`;
