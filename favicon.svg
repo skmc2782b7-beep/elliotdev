@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>.e{fill:#171716}@media (prefers-color-scheme:dark){.e{fill:#ecebe6}}</style>
+  <!-- the wordmark's bold "E" and its orange dot -->
+  <g class="e"><rect x="8" y="8" width="11" height="48" rx="1.5"/><rect x="8" y="8" width="34" height="10" rx="1.5"/><rect x="8" y="27" width="30" height="10" rx="1.5"/><rect x="8" y="46" width="34" height="10" rx="1.5"/></g>
+  <rect x="46" y="45" width="11" height="11" rx="2.5" fill="#ff4b19"/>
+</svg>
