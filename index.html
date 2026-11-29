@@ -260,7 +260,6 @@ section { padding: 120px 0 0; }
 .contact p.lead { color: var(--ink); }
 .contact .actions { margin-top: 32px; }
 .local-time { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--ink-2); }
-.local-time i { width: 7px; height: 7px; border-radius: 50%; background: #34c759; box-shadow: 0 0 0 3px color-mix(in srgb, #34c759 25%, transparent); }
 .fits { margin: 0; padding: 0; list-style: none; font-size: 15px; }
 .fits li { padding: 7px 0; }
 .fits li:first-child { padding-top: 0; }
@@ -1051,7 +1050,7 @@ function LocalTime() {
   const fmt = () => new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" }).format(new Date());
   const [t, setT] = useState(fmt);
   useEffect(() => { const id = setInterval(() => setT(fmt()), 15000); return () => clearInterval(id); }, []);
-  return html`<span class="local-time"><i aria-hidden="true"></i>It's ${t} for me in California</span>`;
+  return html`<span class="local-time">It's ${t} for me in California</span>`;
 }
 
 /* contact page */
