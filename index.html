@@ -22,7 +22,8 @@
     "scheduler": "https://esm.sh/scheduler@0.23.2",
     "htm": "https://esm.sh/htm@3.1.1",
     "distortion-waves": "https://esm.sh/*distortion-waves@0.1.0",
-    "border-beam": "https://esm.sh/*border-beam@1.4.1"
+    "border-beam": "https://esm.sh/*border-beam@1.4.1",
+    "liquid-gooey": "https://esm.sh/*liquid-gooey@0.2.2"
   }
 }
 </script>
@@ -39,6 +40,7 @@
   --hand: #f6c744;            /* Handaround's own yellow, from its icon */
   --font: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
   --out: cubic-bezier(.22, 1, .36, 1);
+  --menu-fill: var(--ink); --menu-ink: var(--bg);   /* set here so the floating bar's own --ink can't flip them */
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -72,6 +74,16 @@ header nav { display: flex; gap: 26px; font-size: 15px; font-weight: 500; }
 header nav a { text-decoration: none; color: var(--ink-2); transition: color .2s; }
 header nav a[aria-current] { color: var(--ink); }
 header nav { align-items: center; }
+/* phones: the links fold into one round button; the pills drip out of it as liquid (liquid-gooey) */
+.menu { display: none; position: relative; width: 44px; height: 44px; }
+.menu-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--menu-ink); }
+.menu-btn svg path { transition: d .35s var(--out); }
+.menu-pill { width: 150px; height: 44px; border-radius: 999px; display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 16px; font-weight: 600; color: var(--menu-ink); opacity: 0; transition: opacity .18s; }
+.menu.open .menu-pill { opacity: 1; transition: opacity .3s .12s; }
+.menu.no-goo .menu-btn, .menu.no-goo .menu-pill { background: var(--menu-fill); }
+.menu.no-goo .menu-item { transition: transform .4s var(--out); }
+.menu-item { position: absolute; top: 0; right: 0; }
+.menu-item.btn-item { z-index: 2; }
 .btn.sm { height: 38px; padding: 0 16px; font-size: 15px; gap: 6px; }
 
 /* Liquid glass (Liquid Glass UI's GlassLayer, liquid-glass.js). Until the glass draws, and without
@@ -130,6 +142,11 @@ header nav { align-items: center; }
 /* Mac shots come from a notch-less Mac: fit them to the width and sit them on the bottom, so the
    notch covers a black strip instead of the menu bar (ClawdBar lives right under the notch). */
 .device.mac .screen:has(img) { background: #000; }
+/* the same corners as border-radius, a little inside the masks: the glass's snapshot of the page
+   can't read masks, so without this it drew the screenshots square, poking past the bezels */
+.device.iphone .screen { border-radius: 16% / 7.45%; }
+.device.mac .screen { border-radius: 2.4% / 3.6%; }
+.device.neo .screen { border-radius: 1.4% / 2.2%; }
 .device.mac .screen img { object-fit: contain; object-position: center bottom; }
 /* MacBook Neo: no notch, and its screen is the same shape as the screenshots, so they fill it */
 .device.neo .screen { --mask: var(--mask-macbook-neo-screen, url(bezels/macbook-neo-screen.png)); left: 12.3%; top: 13.65%; width: 75.4%; height: 72.699%; }
@@ -415,7 +432,7 @@ footer a { text-decoration: none; display: inline-block; padding: 12px 0; margin
   .lb-count { bottom: 26px; }
   .lb-close { top: max(20px, env(safe-area-inset-top)); }
 }
-@media (max-width: 520px) { header nav .wide-only { display: none; } }
+@media (max-width: 520px) { header nav.links { display: none; } .menu { display: block; } }
 @media (max-width: 480px) { .shelf { gap: 8px; } .shelf span { font-size: 10.5px; letter-spacing: -.01em; } }
 @media (prefers-reduced-motion: reduce) { .devices { transform: none !important; }  *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } html { scroll-behavior: auto; } }
 </style>
@@ -441,6 +458,10 @@ const html = htm.bind(React.createElement);
 
 /* Liquid glass: liquid-glass.js holds the bundled GlassLayer as a string; importing it from a Blob URL
    lets its bare "react" import go through the import map, and works from file:// too. */
+/* Gooey (liquid-gooey) for the phone menu; without it the pills just slide out */
+let Liquid = null;
+try { ({ Liquid } = await import("liquid-gooey")); } catch (e) { console.warn("liquid-gooey unavailable, plain menu", e); }
+
 let GlassLayer = null;
 try {
   const url = URL.createObjectURL(new Blob([window.EDEV_LIQUID_GLASS], { type: "text/javascript" }));
@@ -689,6 +710,39 @@ function DevBadge() {
   </span>`;
 }
 
+/* phone menu: one round button; the links drop out of it as droplets and merge back in */
+const MENU = [["Apps", "#apps"], ["About", "#about"], ["Playground", "#/playground"], ["Scraps", "#/scraps"], ["Contact", "#/contact"]];
+function Menu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef();
+  useEffect(() => {
+    if (!open) return;
+    const away = e => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const key = e => { if (e.key === "Escape") setOpen(false); };
+    const close = () => setOpen(false);
+    document.addEventListener("pointerdown", away); document.addEventListener("keydown", key);
+    window.addEventListener("hashchange", close);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); window.removeEventListener("hashchange", close); };
+  }, [open]);
+  const n = MENU.length;
+  /* closed, every pill shrinks to a dot hidden under the button (pills are 150 wide, the button 44) */
+  const pill = (label, href, i) => {
+    const props = { x: open ? 0 : 53, y: open ? 56 * (i + 1) : 0, scale: open ? 1 : .2, transition: "bouncy", delay: (open ? i : n - 1 - i) * 38 };
+    const a = html`<a class="menu-pill" href=${href} tabIndex=${open ? 0 : -1} onClick=${() => setOpen(false)}>${label}</a>`;
+    return Liquid
+      ? html`<${Liquid.Item} key=${href} className="menu-item" ...${props}>${a}<//>`
+      : html`<div key=${href} class="menu-item" style=${{ transform: `translate(${props.x}px, ${props.y}px) scale(${props.scale})`, transitionDelay: props.delay + "ms" }}>${a}</div>`;
+  };
+  const icon = html`<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <path d=${open ? "M5 5 L15 15" : "M3 7 L17 7"} /><path d=${open ? "M5 15 L15 5" : "M3 13 L17 13"} /></svg>`;
+  const btn = html`<button class="menu-btn" aria-label=${open ? "Close menu" : "Menu"} aria-expanded=${open} onClick=${() => setOpen(o => !o)}>${icon}</button>`;
+  const items = [...MENU.map(([l, h], i) => pill(l, h, i)),
+    Liquid ? html`<${Liquid.Item} key="btn" className="menu-item btn-item">${btn}<//>` : html`<div key="btn" class="menu-item btn-item">${btn}</div>`];
+  return Liquid
+    ? html`<${Liquid} ref=${ref} className=${"menu" + (open ? " open" : "")} blur=${6} contrast=${20} fill="var(--menu-fill)" filterPadding=${320} shadow="0 6px 16px rgba(0,0,0,.12)">${items}<//>`
+    : html`<div ref=${ref} class=${"menu no-goo" + (open ? " open" : "")}>${items}</div>`;
+}
+
 /* header: hovering the wordmark folds ElliotDev into Edev */
 function Header({ route }) {
   const [floating, setFloating] = useState(false);
@@ -703,13 +757,14 @@ function Header({ route }) {
       ${floating && GlassLayer && html`<${GlassLayer} key="bar" material="clear" tint=${0.1} live swell=${false} pull=${false} />`}
       <a class="wordmark" href="#top" aria-label="ElliotDev, home">E<span class="fold">lliot</span>Dev<span class="dot">.</span></a>
       ${route === "home" ? html`
-        <nav>
+        <nav class="links">
           <a class="wide-only" href="#apps">Apps</a>
           <a class="wide-only" href="#about">About</a>
           <a href="#/playground">Playground</a>
           <a class="wide-only" href="#/scraps">Scraps</a>
           <${Glass} as="a" material="tinted" href="#/contact">Contact<//>
-        </nav>` : html`
+        </nav>
+        <${Menu} />` : html`
         <nav><${Glass} as="a" href="#top"><${Chevron} back /> Back<//></nav>`}
       </div>
     </header>`;
