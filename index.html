@@ -22,8 +22,7 @@
     "scheduler": "https://esm.sh/scheduler@0.23.2",
     "htm": "https://esm.sh/htm@3.1.1",
     "distortion-waves": "https://esm.sh/*distortion-waves@0.1.0",
-    "border-beam": "https://esm.sh/*border-beam@1.4.1",
-    "liquid-gooey": "https://esm.sh/*liquid-gooey@0.2.2"
+    "border-beam": "https://esm.sh/*border-beam@1.4.1"
   }
 }
 </script>
@@ -74,30 +73,24 @@ header nav { display: flex; gap: 26px; font-size: 15px; font-weight: 500; }
 header nav a { text-decoration: none; color: var(--ink-2); transition: color .2s; }
 header nav a[aria-current] { color: var(--ink); }
 header nav { align-items: center; }
-/* phones: the links fold into one round button; the pills drip out of it as liquid (liquid-gooey) */
-/* The button and pills paint their own crisp backgrounds; the goo underneath only adds the liquid
-   bridges while they move (Safari draws SVG filters at low resolution, so edges must not come from it).
-   The goo group is exactly the open footprint, so its filter stays small and cheap. */
+/* phones: the links fold into one round button; the pills drop out of it as liquid. The button and
+   pills are crisp DOM moved by transforms; the liquid between them is a small canvas drawn from
+   rounded-rect distance fields (one cheap pass per frame, nothing for Safari to filter). */
 .menu { display: none; position: relative; width: 44px; height: 44px; }
-.menu-goo { position: absolute !important; top: 0; right: 0; width: 150px; height: 324px; pointer-events: none; }
-.menu-btn { position: relative; width: 44px; height: 44px; border-radius: 50%; background: var(--menu-fill); color: var(--menu-ink); }
+.menu-goo { position: absolute; top: 0; right: 0; width: 150px; height: 324px; pointer-events: none; }
+.menu-goo canvas { position: absolute; top: 0; left: 0; width: 160px; height: 324px; }   /* 10px of room past the button's right edge for the liquid's bulge */
+.menu-btn { position: absolute; z-index: 2; top: 0; right: 0; width: 44px; height: 44px; border-radius: 50%; background: var(--menu-fill); color: var(--menu-ink); pointer-events: auto; }
 .menu-btn i { position: absolute; left: 13px; width: 18px; height: 2px; border-radius: 1px; background: currentColor; transition: transform .35s var(--out); }
 .menu-btn i:first-child { top: 17px; } .menu-btn i:last-child { top: 25px; }
 .menu.open .menu-btn i:first-child { transform: translateY(4px) rotate(45deg); }
 .menu.open .menu-btn i:last-child { transform: translateY(-4px) rotate(-45deg); }
-.menu-pill { width: 150px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; background: var(--menu-fill); text-decoration: none; font-size: 16px; font-weight: 600; color: var(--menu-ink); }
-.menu-pill span { opacity: 0; transition: opacity .15s; }
-.menu.open .menu-pill span { opacity: 1; transition: opacity .25s .1s; }
+.menu-pill { position: absolute; z-index: 1; top: 0; left: 0; width: 150px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; background: var(--menu-fill); text-decoration: none; font-size: 16px; font-weight: 600; color: var(--menu-ink); pointer-events: auto; will-change: transform; transform: translate(53px, 0) scale(.13, .45); opacity: 0; }
+.menu-pill span { opacity: 0; transition: opacity .1s; }
+.menu.open .menu-pill span { opacity: 1; transition: opacity .2s .2s; }
 .menu:not(.open) .menu-pill { pointer-events: none; }
 /* on the dark page a hairline keeps the black pills from melting into the background */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .menu-btn, :root:not([data-theme="light"]) .menu-pill { box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); } }
 :root[data-theme="dark"] .menu-btn, :root[data-theme="dark"] .menu-pill { box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
-/* the goo mirrors each item's box, so the box is 3px inside the visible pill: the crisp pill always
-   covers its own (softer, slightly larger) goo, and only the joins between pills show the liquid */
-.menu-item { position: absolute; top: 3px; right: 3px; pointer-events: auto; }
-.menu-item > * { margin: -3px; }
-.menu-item.btn-item { z-index: 2; }
-.menu-goo.no-goo .menu-item { transition: transform .45s var(--out); }
 .btn.sm { height: 38px; padding: 0 16px; font-size: 15px; gap: 6px; }
 
 /* Liquid glass (Liquid Glass UI's GlassLayer, liquid-glass.js). Until the glass draws, and without
@@ -472,10 +465,6 @@ const html = htm.bind(React.createElement);
 
 /* Liquid glass: liquid-glass.js holds the bundled GlassLayer as a string; importing it from a Blob URL
    lets its bare "react" import go through the import map, and works from file:// too. */
-/* Gooey (liquid-gooey) for the phone menu; without it the pills just slide out */
-let Liquid = null;
-try { ({ Liquid } = await import("liquid-gooey")); } catch (e) { console.warn("liquid-gooey unavailable, plain menu", e); }
-
 let GlassLayer = null;
 try {
   const url = URL.createObjectURL(new Blob([window.EDEV_LIQUID_GLASS], { type: "text/javascript" }));
@@ -724,11 +713,14 @@ function DevBadge() {
   </span>`;
 }
 
-/* phone menu: one round button; the links drop out of it as droplets and merge back in */
+/* phone menu: one round button; the links drop out of it as droplets and merge back in.
+   Springs move the crisp pills; a 1x canvas draws the liquid as a smooth union of the shapes'
+   distance fields, each blob 2px inside its pill so only the joins between them ever show. */
 const MENU = [["Apps", "#apps"], ["About", "#about"], ["Playground", "#/playground"], ["Scraps", "#/scraps"], ["Contact", "#/contact"]];
+const GOO = { w: 160, h: 324, btn: [128, 22, 20], k: 16, inset: 2, fill: [23, 23, 22] };
 function Menu() {
   const [open, setOpen] = useState(false);
-  const ref = useRef();
+  const ref = useRef(), cv = useRef(), pills = useRef([]), sim = useRef(null), raf = useRef(0);
   useEffect(() => {
     if (!open) return;
     const away = e => { if (!ref.current?.contains(e.target)) setOpen(false); };
@@ -738,24 +730,92 @@ function Menu() {
     window.addEventListener("hashchange", close);
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); window.removeEventListener("hashchange", close); };
   }, [open]);
-  const n = MENU.length;
-  /* closed, every pill shrinks to a dot hidden under the button (pills are 150 wide, the button 44) */
-  const pill = (label, href, i) => {
-    const props = { x: open ? 0 : 53, y: open ? 56 * (i + 1) : 0, scale: open ? 1 : .2, transition: "bouncy", delay: (open ? i : n - 1 - i) * 38 };
-    const a = html`<a class="menu-pill" href=${href} tabIndex=${open ? 0 : -1} aria-hidden=${!open} onClick=${() => setOpen(false)}><span>${label}</span></a>`;
-    return Liquid
-      ? html`<${Liquid.Item} key=${href} className="menu-item" ...${props}>${a}<//>`
-      : html`<div key=${href} class="menu-item" style=${{ transform: `translate(${props.x}px, ${props.y}px) scale(${props.scale})`, transitionDelay: props.delay + "ms" }}>${a}</div>`;
+
+  const draw = () => {
+    const S = sim.current, c = cv.current; if (!S || !c) return;
+    /* only the drop is sprung; size and sideways shift follow how far each pill has fallen, so a
+       pill leaves the button as a small droplet and only spreads into a full pill as it lands */
+    const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    S.forEach((b, i) => {
+      const e = ss(.35, .95, (b.y - 22) / (56 * (i + 1)));
+      b.e = e; b.sx = 20 / 150 + (1 - 20 / 150) * e; b.sy = 20 / 44 + (1 - 20 / 44) * e; b.x = 128 - 53 * e;
+      const el = pills.current[i]; if (!el) return;
+      /* the falling droplet is the canvas's; the crisp pill only fades in as it lands */
+      el.style.transform = `translate(${(b.x - 75).toFixed(2)}px, ${(b.y - 22).toFixed(2)}px) scale(${b.sx.toFixed(4)}, ${b.sy.toFixed(4)})`;
+      el.style.opacity = ss(.7, 1, e).toFixed(3);
+    });
+    const ctx = c.getContext("2d"), { w, h, k, inset } = GOO, [bx, by, br] = GOO.btn;
+    const img = c._img || (c._img = ctx.createImageData(w, h)), d = img.data; d.fill(0);
+    /* the blobs: the button circle plus each pill as a rounded box */
+    /* a pill tucked inside the button adds no liquid; it fades in as the pill starts to emerge */
+    const B = S.map(b => { const hx = 75 * b.sx - inset * b.e, hy = 22 * b.sy - inset * b.e; return [b.x, b.y, hx, hy, Math.min(hx, hy)]; });
+    let x0 = bx - br, x1 = bx + br, y0 = 0, y1 = by + br;
+    for (const [cx, cy, hx, hy] of B) { x0 = Math.min(x0, cx - hx); x1 = Math.max(x1, cx + hx); y1 = Math.max(y1, cy + hy); }
+    x0 = Math.max(0, Math.floor(x0 - 2)); x1 = Math.min(w, Math.ceil(x1 + 2)); y1 = Math.min(h, Math.ceil(y1 + 2));
+    const [R, G, Bl] = GOO.fill, n = B.length, F = new Float64Array(n * 5);
+    B.forEach((q, j) => F.set(q, j * 5));
+    const kk = 1 / k, kq = k * .25, sqrt = Math.sqrt;
+    for (let y = y0; y < y1; y++) {
+      const py = y + .5, dyb = py - by;
+      for (let x = x0; x < x1; x++) {
+        const px = x + .5, dxb = px - bx;
+        let f = sqrt(dxb * dxb + dyb * dyb) - br;
+        for (let o = 0; o < n * 5; o += 5) {
+          const hx = F[o + 2]; if (hx <= 0) continue;
+          const r = F[o + 4];
+          let qx = px - F[o]; qx = (qx < 0 ? -qx : qx) - hx + r;
+          let qy = py - F[o + 1]; qy = (qy < 0 ? -qy : qy) - F[o + 3] + r;
+          const ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0, inn = qx > qy ? qx : qy;
+          const g = sqrt(ox * ox + oy * oy) + (inn < 0 ? inn : 0) - r;
+          if (g - f > k) continue;                                   /* too far to blend or win */
+          const df = f - g, m = k - (df < 0 ? -df : df);
+          f = (f < g ? f : g) - (m > 0 ? m * m * kk * kk * kq : 0);  /* polynomial smooth-min: the goo */
+        }
+        if (f < .5) { const o = (y * w + x) * 4; d[o] = R; d[o + 1] = G; d[o + 2] = Bl; d[o + 3] = f < -.5 ? 255 : (.5 - f) * 255; }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
   };
-  const icon = html`<i></i><i></i>`;
-  const btn = html`<button class="menu-btn" aria-label=${open ? "Close menu" : "Menu"} aria-expanded=${open} onClick=${() => setOpen(o => !o)}>${icon}</button>`;
-  const items = [...MENU.map(([l, h], i) => pill(l, h, i)),
-    Liquid ? html`<${Liquid.Item} key="btn" className="menu-item btn-item">${btn}<//>` : html`<div key="btn" class="menu-item btn-item">${btn}</div>`];
-  /* SVG fill can't take var() in Safari, so the goo gets the colour itself */
-  const fill = "#171716";
-  return html`<div ref=${ref} class=${"menu" + (open ? " open" : "")} data-glass-skip="">${Liquid
-    ? html`<${Liquid} className="menu-goo" blur=${6} contrast=${20} fill=${fill}>${items}<//>`
-    : html`<div class="menu-goo no-goo">${items}</div>`}</div>`;
+
+  useEffect(() => {
+    const n = MENU.length;
+    const S = sim.current || (sim.current = MENU.map(() => ({ x: 128, y: 22, s: .2, vy: 0 })));
+    const t0 = performance.now();
+    S.forEach((b, i) => {
+      b.ty = open ? 22 + 56 * (i + 1) : 22;
+      b.at = t0 + (open ? i : n - 1 - i) * 30;
+    });
+    cancelAnimationFrame(raf.current);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { S.forEach(b => { b.y = b.ty; b.vy = 0; }); draw(); return; }
+    /* calm springs: a little overshoot on the way out, none on the way back so the button doesn't kick */
+    const K = 260, Z = open ? .8 : 1, D = 2 * Z * Math.sqrt(K);
+    let last = t0;
+    const step = t => {
+      let dt = Math.min(.05, (t - last) / 1000), moving = false; last = t;
+      for (; dt > 0; dt -= 1 / 120) {
+        const h = Math.min(dt, 1 / 120);
+        for (const b of S) {
+          if (t < b.at) { moving = true; continue; }
+          b.vy += (K * (b.ty - b.y) - D * b.vy) * h; b.y += b.vy * h;
+          if (Math.abs(b.ty - b.y) > .05 || Math.abs(b.vy) > .2) moving = true;
+        }
+      }
+      if (!moving) S.forEach(b => { b.y = b.ty; b.vy = 0; });
+      draw();
+      if (moving) raf.current = requestAnimationFrame(step);
+    };
+    raf.current = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf.current);
+  }, [open]);
+  useEffect(() => draw(), []);
+
+  return html`<div ref=${ref} class=${"menu" + (open ? " open" : "")} data-glass-skip="">
+    <div class="menu-goo">
+      <canvas ref=${cv} width=${GOO.w} height=${GOO.h} aria-hidden="true"></canvas>
+      ${MENU.map(([label, href], i) => html`<a key=${href} ref=${el => pills.current[i] = el} class="menu-pill" href=${href} tabIndex=${open ? 0 : -1} aria-hidden=${!open} onClick=${() => setOpen(false)}><span>${label}</span></a>`)}
+      <button class="menu-btn" aria-label=${open ? "Close menu" : "Menu"} aria-expanded=${open} onClick=${() => setOpen(o => !o)}><i></i><i></i></button>
+    </div>
+  </div>`;
 }
 
 /* header: hovering the wordmark folds ElliotDev into Edev */
